@@ -687,7 +687,7 @@ html.light .nseg{background:var(--bg)}
 <section class="tab" data-tab="cap">
 <div class="subh"><button onclick="go('more')">More</button></div><div class="subt">Salary cap</div>
 <div class="card" id="capcard">
-  <h2>Salary cap <small>as of Nov 16</small></h2>
+  <h2>Salary cap <small>as of Dec 1</small></h2>
   <div id="cap"></div>
 </div>
 
@@ -964,9 +964,15 @@ function powerPlay(b){
 
 /* ---------- State ---------- */
 let GAMES=snapGames(), STAND=SNAP_STAND, ORDER=SNAP_ORDER, LIVE=false, LIVEGAME=null, BOX=null, lastOK=null, timer=null;
+// Show the last data this phone saw right away; live data replaces it quietly when it arrives.
+const LASTKEY='last-'+APPKEY+'-'+ME; let CACHED=null;
+try{const c=JSON.parse(localStorage.getItem(LASTKEY)||'null');
+  if(c&&c.games?.length>=40){GAMES=c.games.map(g=>g.state==='in'?{...g,state:'pre'}:g);
+    if(c.stand){STAND=c.stand;const rk=t=>{const x=STAND[t];return x?(x[1]*1000-(x[0]||0)):-1e9};ORDER={};DIVS.forEach(d=>ORDER[d]=Object.keys(TEAMS).filter(t=>TEAMS[t][1]===d).sort((a,b)=>rk(b)-rk(a)))}
+    CACHED=new Date(c.t)}}catch(e){}
 
 async function refresh(){
-  setPill(LIVE?'live':'', LIVE?'Updating…':'Connecting…');
+  setPill(LIVE?'live':'', LIVE||CACHED?'Updating…':'Connecting…');
   try{
     const [sch,sb,stn]=await Promise.all([
       getJSON(`${API}/teams/${ESPN_TEAM}/schedule?seasontype=2`),
@@ -986,7 +992,8 @@ async function refresh(){
     BOX=null;
     if(LIVEGAME&&LIVEGAME.state!=='pre'){ try{BOX=parseSummary(await getJSON(`${API}/summary?event=${LIVEGAME.id}`))}catch(e){} }
     LIVE=true; lastOK=new Date(); loadClips();
-  }catch(e){ if(!LIVE)GAMES=snapGames(); }
+    try{localStorage.setItem(LASTKEY,JSON.stringify({t:Date.now(),games:GAMES,stand:STAND}))}catch(e){}
+  }catch(e){ if(!LIVE&&!CACHED)GAMES=snapGames(); }
   render(); schedule(); if(TAB==='schedule')renderSchedule();
 }
 const rank=t=>{const s=STAND[t];return s?(s[1]*1000-(s[0]||0)):-1e9};
@@ -1002,7 +1009,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()}
 const chip=(t,cls='')=>`<span class="chip ${cls}" style="background:${TEAMS[t]?.[2]||'#333'}">${t}</span>`;
 // Team logos load from ESPN's image server when the app is online; plain team-colour badges otherwise.
 function mark(t,px=22,big=false){
-  if(!LIVE||!TEAMS[t]) return chip(t,big?'lg':'');
+  if(!(LIVE||CACHED)||!TEAMS[t]) return chip(t,big?'lg':'');
   const code=ESPN_CODE[t]||t.toLowerCase();
   return `<img class="logo" width="${px}" height="${px}" alt="${t}" src="https://a.espncdn.com/i/teamlogos/nhl/500-dark/${code}.png" data-t="${t}" data-big="${big?1:''}" onerror="logoFail(this)">`;
 }
@@ -1048,7 +1055,7 @@ function boxHTML(g,b){
   const nP=Math.max(3,b.side[away]?.lines.length||0,b.side[home]?.lines.length||0);
   const sog=t=>b.stats[t]?.['shotstotal']??b.stats[t]?.['shots']??b.stats[t]?.['sog']??'–';
   const hd=Array.from({length:nP},(_,i)=>`<th>${i<3?i+1:(i===3?'OT':'SO')}</th>`).join('');
-  const lr=t=>`<tr><td><div class="tn">${mark(t,22)}${LIVE?t:''}</div></td>${Array.from({length:nP},(_,i)=>`<td>${b.side[t]?.lines[i]??(i<(b.period||0)?0:'')}</td>`).join('')}<td class="tot">${sc(t)}</td><td style="color:var(--mut)">${sog(t)}</td></tr>`;
+  const lr=t=>`<tr><td><div class="tn">${mark(t,22)}${LIVE||CACHED?t:''}</div></td>${Array.from({length:nP},(_,i)=>`<td>${b.side[t]?.lines[i]??(i<(b.period||0)?0:'')}</td>`).join('')}<td class="tot">${sc(t)}</td><td style="color:var(--mut)">${sog(t)}</td></tr>`;
   h+=`<table class="ls"><tr><th></th>${hd}<th class="tot">T</th><th>SOG</th></tr>${lr(away)}${lr(home)}</table>`;
 
   // team stats
@@ -1103,9 +1110,9 @@ function render(){
   const played=GAMES.filter(g=>g.res), W=played.filter(g=>g.res==='W').length, L=played.filter(g=>g.res==='L').length, O=played.filter(g=>g.res==='O').length;
   const pts=2*W+O, total=GAMES.length;
   document.getElementById('today').textContent=fmt(Date.now(),{weekday:'long',month:'long',day:'numeric'});
-  setPill(LIVE?'live':'', LIVE?`Live · ${fmt(lastOK,{hour:'numeric',minute:'2-digit',second:'2-digit'})}`:`Snapshot · ${SNAP_AS_OF}`);
+  setPill(LIVE?'live':'', LIVE?`Live · ${fmt(lastOK,{hour:'numeric',minute:'2-digit',second:'2-digit'})}`:CACHED?'Updating…':`Snapshot · ${SNAP_AS_OF}`);
   const mono=document.getElementById('mono');
-  if(LIVE&&!mono.classList.contains('has')){mono.classList.add('has');mono.innerHTML=mark(ME,38)}
+  if((LIVE||CACHED)&&!mono.classList.contains('has')){mono.classList.add('has');mono.innerHTML=mark(ME,38)}
 
   document.querySelector('#tabbar [data-go=home]')?.classList.toggle('live',!!(LIVEGAME&&LIVEGAME.state==='in'));
   // box score tile
