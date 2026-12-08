@@ -1,28 +1,28 @@
 name: Update goal clips
 on:
   schedule:
-    - cron: '*/5 * * * *'   # every 5 minutes (exits quickly when there's no game)
+    - cron: '*/15 * * * *'   # GitHub often runs this only every few hours; on game days the run stays on as a watcher
   workflow_dispatch:
   push:
     paths: ['scripts/fetch-clips.mjs', '.github/workflows/clips.yml']
 permissions:
   contents: write
+  actions: write
 concurrency: clips
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/fetch-clips.mjs
-      - name: Save if changed
+      - name: Watch for goal clips
+        env:
+          WATCH: '1'
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/clips.json 2>/dev/null || exit 0
-          git diff --cached --quiet && exit 0
-          git commit -m "Update goal clips"
-          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
+          node scripts/fetch-clips.mjs
