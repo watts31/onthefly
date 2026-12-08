@@ -940,7 +940,9 @@ function parseSummary(sum){
      team:teamOf(p),scoring:!!p.scoringPlay,strength:p.strength?.text||p.strength?.abbreviation||''}));
   const goals=plays.filter(p=>p.scoring||/^goal/i.test(p.type));
   const pens=plays.filter(p=>/penalty/i.test(p.type));
-  return {side,state:ty.state,detail:ty.shortDetail||ty.detail||'',period:st.period||0,clock:st.displayClock,stats,goals,pens};
+  // ESPN posts goal videos during the game, often before the NHL's own clips: kept as a backup source
+  const videos=(sum.videos||[]).map(v=>({h:v.headline||'',src:v.links?.source?.HD?.href||v.links?.source?.href||'',poster:v.thumbnail||v.images?.[0]?.url||''})).filter(v=>v.src&&/\.mp4/i.test(v.src));
+  return {side,state:ty.state,detail:ty.shortDetail||ty.detail||'',period:st.period||0,clock:st.displayClock,stats,goals,pens,videos};
 }
 
 // Who is on the power play right now? Worked out from the penalty log.
@@ -1079,7 +1081,7 @@ function boxHTML(g,b){
 
   // scoring summary
   let gs='', lastP=0, ra=0, rh=0;
-  const CG=clipGame(g), used=new Set(), reel=[];
+  const CG=clipGame(g), used=new Set(), vused=new Set(), reel=[];
   for(const goal of b.goals){
     if(goal.team===away)ra++; else if(goal.team===home)rh++;
     if(goal.period!==lastP){lastP=goal.period; gs+=`<div class="per">${goal.period<=3?perName(goal.period).toUpperCase()+' PERIOD':perName(goal.period)}</div>`}
@@ -1089,6 +1091,13 @@ function boxHTML(g,b){
     const ci=CG?matchClip(CG,goal,sc,used):-1; let thumb='';
     if(ci>=0){const c=CG.goals[ci]; reel.push({id:c.clip,title:sc.replace(/\s*\(\d+\)/,''),sub:`${perName(goal.period)} · ${goal.clock}${tag?' · '+tag:''}`,team:goal.team,score:`${away} ${c.as} – ${c.hs} ${home}`,as:rest.join(', ')});
       thumb=`<button class="cthumb" onclick="event.stopPropagation();openClips(${reel.length-1})" aria-label="Watch goal"><img data-clip="${c.clip}" alt=""><span>▶</span></button>`;}
+    else if(b.videos?.length){ // no NHL clip yet: use ESPN's video of this goal, matched by the scorer's last name
+      const ln=normName(sc.replace(/\s*\(\d+\).*$/,'').split(' ').slice(1).join(''));
+      const vi=ln?b.videos.findIndex((v,k)=>!vused.has(k)&&normName(v.h).includes(ln)):-1;
+      if(vi>=0){vused.add(vi);const v=b.videos[vi];
+        reel.push({src:v.src,poster:v.poster,title:sc.replace(/\s*\(\d+\)/,''),sub:`${perName(goal.period)} · ${goal.clock}${tag?' · '+tag:''}`,team:goal.team,score:`${away} ${ra} – ${rh} ${home}`,as:rest.join(', ')});
+        thumb=`<button class="cthumb" onclick="event.stopPropagation();openClips(${reel.length-1})" aria-label="Watch goal">${v.poster?`<img src="${esc(v.poster)}" alt="" onload="this.classList.add('on')">`:''}<span>▶</span></button>`;}
+    }
     gs+=`<div class="goal" data-pl="${esc(sc.replace(/\s*\(\d+\)/,''))}" data-team="${goal.team}"><div class="tm">${goal.clock}</div>${mark(goal.team,22)}<div style="min-width:0"><b>${esc(sc)}</b>${tag?`<span class="tag">${tag}</span>`:''}${rest.length?`<div class="as">Assists: ${esc(rest.join(', '))}</div>`:'<div class="as">Unassisted</div>'}</div><div class="sc">${ra}–${rh}</div>${thumb}</div>`;
   }
   if(CG&&!reel.length){ // no ESPN goal list to attach to: show the NHL's goals directly
@@ -1827,11 +1836,11 @@ async function showClip(i){
   document.getElementById('cvprev').disabled=i===0; document.getElementById('cvnext').disabled=i===REEL.length-1;
   ld.classList.remove('off'); v.pause();
   try{
-    const s=await clipSource(c.id); if(CLIPAT!==i)return;
+    const s=c.src?{src:c.src,poster:c.poster}:await clipSource(c.id); if(CLIPAT!==i)return;
     if(!s.src)throw 0;
     v.poster=s.poster||''; v.src=s.src; v.play().catch(()=>{});
   }catch(e){ // fall back to the NHL's embedded player
-    v.removeAttribute('src');
+    v.removeAttribute('src'); if(!c.id){ld.classList.add('off');return}
     document.getElementById('cvstage').insertAdjacentHTML('beforeend',`<iframe class="cvif" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; fullscreen; encrypted-media" allowfullscreen src="https://players.brightcove.net/${BC_ACC}/${BC_PLAYER}/index.html?videoId=${c.id}"></iframe>`);
   }
 }
