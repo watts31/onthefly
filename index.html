@@ -572,6 +572,26 @@ html.light .chip{color:#fff}
 .afl b{font-size:14.5px}.afl small{font-size:11.5px;color:var(--mut)}.afl .rec{font-family:var(--num);font-size:18px;text-align:right}
 html.light .nseg{background:var(--bg)}
 
+
+/* ---------- Advanced stats ---------- */
+:root{--gs1:#338ced;--gs2:#e76624;--gs3:#00a888;--gs4:#d28e05;--gsg:#8b8b94}
+html.light{--gs1:#257de0;--gs2:#f47230;--gs3:#00b894;--gs4:#f2a600;--gsg:#9ca3af}
+.gsleg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11px;color:var(--mut);margin:-2px 0 10px}
+.gsleg span{display:flex;align-items:center;gap:5px}.gsleg i{width:10px;height:10px;border-radius:3px;display:block}
+.gsgrp{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--mut);margin:12px 0 4px}
+.gsr{display:grid;grid-template-columns:minmax(0,108px) 40px 1fr;align-items:center;gap:8px;padding:5px 0;cursor:pointer}
+.gsr .nm{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsr .val{font-family:var(--num);font-size:14px;text-align:right;color:var(--txt)}
+.gsr .val.neg{color:var(--mut)}
+.gstrack{position:relative;height:12px}
+.gstrack .z{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--line)}
+.gstrack b{position:absolute;top:0;bottom:0;border-radius:2px;box-shadow:0 0 0 1px var(--card)}
+.gsdet{grid-column:1/-1;font-size:11.5px;color:var(--mut);line-height:1.5;padding:2px 0 6px;display:none}
+.gsr.open .gsdet{display:block}
+.gsnote{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.45}
+.pmode{display:flex;justify-content:flex-end;margin:-4px 0 10px}
+.advleg{font-size:11px;color:var(--dim);margin-top:10px;line-height:1.5}
+
 /* sheet */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;transition:.2s;z-index:5}
 .scrim.on{opacity:1;pointer-events:auto}
@@ -638,6 +658,13 @@ html.light .nseg{background:var(--bg)}
   <div id="ranks"><div class="sub">Loads live</div></div>
 </div>
 
+<!-- Advanced team stats -->
+<div class="card" id="advcard" hidden>
+  <h2>Advanced stats vs the league <small>MoneyPuck · rank of 32</small></h2>
+  <div id="advranks"></div>
+  <div class="advleg">Shares and per-60 rates are at 5 on 5. PDO adds shooting % and save %; 100 is average and teams tend to drift back toward it.</div>
+</div>
+
 <!-- Situational records -->
 <div class="card">
   <h2>How they win <small>situational records</small></h2>
@@ -665,6 +692,7 @@ html.light .nseg{background:var(--bg)}
 
 <div class="card" id="pcard">
   <h2>Player stats <div class="seg" id="seg"><button class="on" onclick="setView('sk')">Skaters</button><button onclick="setView('g')">Goalies</button></div></h2>
+  <div class="pmode"><div class="seg" id="pmode"><button class="on" onclick="setMode('basic')">Basic</button><button onclick="setMode('adv')">Advanced</button></div></div>
   <div id="ptable"></div>
 </div>
 
@@ -687,7 +715,7 @@ html.light .nseg{background:var(--bg)}
 <section class="tab" data-tab="cap">
 <div class="subh"><button onclick="go('more')">More</button></div><div class="subt">Salary cap</div>
 <div class="card" id="capcard">
-  <h2>Salary cap <small>as of Dec 1</small></h2>
+  <h2>Salary cap <small>as of Dec 8</small></h2>
   <div id="cap"></div>
 </div>
 
@@ -1109,7 +1137,9 @@ function boxHTML(g,b){
     }
   }
   REEL=reel;
+  const gsx=gsSection(g);
   h+=`<div class="bx-sec"><h3 class="sch">SCORING${reel.length?`<button class="watchall" onclick="openClips(0,true)">▶ Watch all goals</button>`:''}</h3>${gs||'<div class="empty">No goals yet</div>'}</div>`;
+  h+=gsx;
   setTimeout(hydrateThumbs,0);
   return h;
 }
@@ -1231,7 +1261,7 @@ async function loadData(){for(const u of DATA_URLS){try{const d=await getJSON(u+
 async function loadPlayers(){
   const d=await loadData();
   if(d){PDATA=d;PLAYERS={sk:d.sk,g:d.g,live:true,updated:d.updated};NUMS=d.nums||{};
-    if(d.st){ST={...d.st,live:true};renderST()} renderPlayers(); renderCap();
+    if(d.st){ST={...d.st,live:true};renderST()} renderPlayers(); renderCap(); loadAdv();
     clearTimeout(ptimer); ptimer=setTimeout(loadPlayers,600e3); return;}
   try{
     const sid=seasonId();
@@ -1297,7 +1327,7 @@ const f3=v=>v==null?'–':v.toFixed(3).replace(/^0/,'');
 const f2=v=>v==null?'–':(+v).toFixed(2);
 const dash=v=>v==null?'–':v;
 const PCOLS={sk:[['gp','GP'],['g','G'],['a','A'],['pts','PTS'],['hit','HIT'],['blk','BLK']],g:[['gp','GP'],['w','W'],['gaa','GAA'],['sv','SV%'],['so','SO']]};
-function setView(v){PVIEW=v;PALL=false;document.querySelectorAll('#seg button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(v==='sk')));renderPlayers()}
+function setView(v){PVIEW=v;PALL=false;PSORT[v]=PMODE==='adv'?(v==='sk'?'gsg':'gsax'):(v==='sk'?'pts':'w');document.querySelectorAll('#seg button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(v==='sk')));renderPlayers()}
 function setSort(k){PSORT[PVIEW]=k;renderPlayers()}
 function renderPlayers(){
   if(!PLAYERS)return;
@@ -1319,16 +1349,86 @@ function renderPlayers(){
     `<div class="lgh">Goalies</div><div class="lgrid">${GO.map(([l,k,f,sf,asc])=>tile(l,k,f,sf,asc,k==='w'||k==='so'?gl:qual)).join('')}</div>`;
   document.getElementById('ldasof').textContent=PLAYERS.live?'live':`as of ${SNAP_AS_OF}`;
   // table
-  const cols=PCOLS[PVIEW], key=PSORT[PVIEW], asc=key==='gaa';
-  let rows=[...PLAYERS[PVIEW]].sort((a,b)=>{const x=a[key],y=b[key];if(x==null)return 1;if(y==null)return -1;return asc?x-y:y-x});
+  const adv=PMODE==='adv', cols=adv?ADVCOLS[PVIEW]:PCOLS[PVIEW], key=PSORT[PVIEW], asc=key==='gaa'||key==='xga';
+  let rows=[...PLAYERS[PVIEW]].map(p=>adv?advRow(p):p).sort((a,b)=>{const x=a[key],y=b[key];if(x==null)return 1;if(y==null)return -1;return asc?x-y:y-x});
   const total=rows.length; if(!PALL&&PVIEW==='sk')rows=rows.slice(0,10);
-  const cell=(p,k)=>k==='sv'?f3(p.sv):k==='gaa'?f2(p.gaa):dash(p[k]);
+  const cell=(p,k)=>adv?advCell(p,k):k==='sv'?f3(p.sv):k==='gaa'?f2(p.gaa):dash(p[k]);
   let h=`<table class="pt"><tr><th>${PVIEW==='sk'?'Skater':'Goalie'}</th>${cols.map(([k,l])=>`<th class="${k===key?'on':''}" onclick="setSort('${k}')">${l}</th>`).join('')}</tr>`;
   h+=rows.map(p=>`<tr data-pl="${esc(p.n)}"><td><div class="pl">${jn(p.num,0,p.n)}<div style="min-width:0"><b>${esc(p.n)}</b><span class="pos">${({L:'LW',R:'RW'})[p.pos]||p.pos||''}</span></div></div></td>${cols.map(([k])=>`<td class="${k===key?'on':''}">${cell(p,k)}</td>`).join('')}</tr>`).join('')+'</table>';
   if(PVIEW==='sk'&&total>10)h+=`<button class="more" onclick="PALL=!PALL;renderPlayers()">${PALL?'Show top 10':`Show all ${total} skaters`}</button>`;
   if(!PLAYERS.live)h+=`<div class="sub" style="margin-top:10px">Full roster stats load in the live version.</div>`;
+  if(adv)h+=`<div class="advleg">${PVIEW==='sk'?'GS/GP: game score per game. xG: expected goals from shot quality. G−xG: goals above expected. CF% and xGF%: share of shot attempts and expected goals while on the ice, 5 on 5.':'GSAx: goals saved above expected. xGA: expected goals against. HD SV%: save % on high-danger shots.'} Source: MoneyPuck.</div>`;
   document.getElementById('ptable').innerHTML=h;
 }
+
+
+/* ---------- Advanced stats: season (MoneyPuck) and per-game Game Score ---------- */
+let ADV=null, GSD=null, PMODE='basic', advAt=0;
+async function loadAdv(){
+  if(Date.now()-advAt<9*60e3&&ADV)return; advAt=Date.now();
+  for(const u of [`https://raw.githubusercontent.com/${REPO}/main/data/adv.json`,'data/adv.json']){
+    try{const d=await getJSON(u+'?t='+Date.now()); if(d&&d.sk){ADV=d;renderPlayers();renderAdvRanks();return}}catch(e){}
+  }
+}
+async function loadGS(){
+  for(const u of [`https://raw.githubusercontent.com/${REPO}/main/data/gamescore.json`,'data/gamescore.json']){
+    try{const d=await getJSON(u+'?t='+Date.now()); if(d&&d.games){const ch=JSON.stringify(d.games)!==JSON.stringify(GSD?.games);GSD=d;if(ch)refreshGS();return}}catch(e){}
+  }
+}
+function setMode(m){PMODE=m;document.querySelectorAll('#pmode button').forEach((b,i)=>b.classList.toggle('on',(i===1)===(m==='adv')));
+  PSORT[PVIEW]=m==='adv'?(PVIEW==='sk'?'gsg':'gsax'):(PVIEW==='sk'?'pts':'w');renderPlayers()}
+const ADVCOLS={sk:[['gsg','GS/GP'],['xg','xG'],['gax','G−xG'],['cf','CF%'],['xgf','xGF%']],g:[['gp','GP'],['gsax','GSAx'],['xga','xGA'],['sv','SV%'],['hdsv','HD SV%']]};
+function advRow(p){const a=(PVIEW==='sk'?ADV?.sk:ADV?.g)?.[p.id];return a?{...p,...a,gp:p.gp??a.gp}:{...p,gsg:null,xg:null,gax:null,cf:null,xgf:null,gsax:null,xga:null,hdsv:null}}
+function advCell(p,k){const v=p[k]; if(v==null)return '–';
+  if(k==='gsg')return (+v).toFixed(2); if(k==='xg')return (+v).toFixed(1); if(k==='gax'||k==='gsax')return (v>0?'+':'')+(+v).toFixed(1);
+  if(k==='cf'||k==='xgf')return (+v).toFixed(1); if(k==='sv'||k==='hdsv')return (+v).toFixed(3).replace(/^0/,''); if(k==='xga')return (+v).toFixed(1); return v}
+function renderAdvRanks(){
+  const R=ADV?.ranks||[], el=document.getElementById('advranks'); if(!el||!R.length)return;
+  document.getElementById('advcard').hidden=false;
+  el.innerHTML=R.map(x=>{const f=v=>x.fmt==='pct'?(v*100).toFixed(1)+'%':(x.k==='fin'||x.k==='gsax')?(v>0?'+':'')+(+v).toFixed(1):(+v).toFixed(x.fmt||2);
+    return `<div class="rk"><div class="l">${x.label}<div class="sub">League avg ${f(x.avg)}</div><div class="bar"><i style="width:${(x.of+1-x.r)/x.of*100}%;background:${rankCol(x.r)}"></i></div></div><div class="v">${f(x.v)}</div><div class="r" style="background:color-mix(in srgb, ${rankCol(x.r)} 18%, transparent);color:${rankCol(x.r)}">${ord(x.r)}</div></div>`}).join('');
+}
+function advCard(p){
+  const a=p.pos==='G'?ADV?.g?.[p.id]:ADV?.sk?.[p.id]; if(!a)return '';
+  const box=(v,l)=>`<div><b>${v??'–'}</b><span>${l}</span></div>`;
+  return `<div class="pc-sec">ADVANCED · MONEYPUCK</div>`+(p.pos==='G'
+    ?`<div class="pc-stats" style="grid-template-columns:repeat(4,1fr)">${box(advCell(a,'gsax'),'GSAx')}${box(advCell(a,'xga'),'xGA')}${box(advCell(a,'sv'),'SV%')}${box(advCell(a,'hdsv'),'HD SV%')}</div><div class="advleg">GSAx: goals saved above expected, given the quality of shots faced.</div>`
+    :`<div class="pc-stats">${box(advCell(a,'gsg'),'GS/GP')}${box(advCell(a,'xg'),'xG')}${box(advCell(a,'gax'),'G−xG')}${box(advCell(a,'cf'),'CF%')}${box(advCell(a,'xgf'),'xGF%')}</div><div class="advleg">GS/GP: game score per game. G−xG: goals above expected. CF% and xGF%: share of shot attempts and expected goals while on the ice at 5 on 5.</div>`);
+}
+/* Game Score chart for one game (computed by the game-day job from NHL play-by-play and shift charts) */
+const GSCAT=[['Scoring','--gs1','goals, assists, shots'],['Play driving','--gs2','on-ice shot attempts and goals'],['Defense & discipline','--gs3','blocks, penalties drawn and taken'],['Faceoffs','--gs4','won minus lost']];
+const GSVIEW={};
+function gsGame(g){
+  if(!GSD||!g||!g.date)return null;
+  const day=new Date(g.date).toLocaleDateString('en-CA',{timeZone:TZ});
+  return Object.entries(GSD.games).find(([,c])=>c.date===day&&(c.home===g.opp||c.away===g.opp))||null;
+}
+function gsSection(g){
+  const f=gsGame(g); if(!f)return '';
+  const [gid]=f; GSVIEW[gid]??=ME;
+  return `<div class="bx-sec" id="gs-${gid}">${gsInner(gid)}</div>`;
+}
+function gsInner(gid){
+  const G=GSD.games[gid], team=GSVIEW[gid], opp=G.home===ME?G.away:G.home;
+  const ps=G.players.filter(p=>p.team===team); if(!ps.length)return '';
+  const pos=p=>p.parts?p.parts.filter(x=>x>0).reduce((a,b)=>a+b,0):Math.max(p.gs,0), neg=p=>p.parts?-p.parts.filter(x=>x<0).reduce((a,b)=>a+b,0):Math.max(-p.gs,0);
+  const P=Math.max(0.5,...ps.map(pos)), N=Math.max(0.25,...ps.map(neg)), z=N/(P+N)*100, w=v=>v/(P+N)*100;
+  const short=n=>{const a=n.split(' ');return a.length>1?a[0][0]+'. '+a.slice(1).join(' '):n};
+  const row=p=>{let bars='',x=z,y=z;
+    if(p.parts)p.parts.forEach((v,i)=>{if(v>0){bars+=`<b style="left:${x}%;width:${w(v)}%;background:var(${GSCAT[i][1]})"></b>`;x+=w(v)}else if(v<0){y-=w(-v);bars+=`<b style="left:${y}%;width:${w(-v)}%;background:var(${GSCAT[i][1]})"></b>`}});
+    else bars=`<b style="left:${p.gs>=0?z:z-w(-p.gs)}%;width:${w(Math.abs(p.gs))}%;background:var(--gsg)"></b>`;
+    const det=p.parts?`${p.g} G · ${p.a} A · ${p.sog} shots · on ice for ${p.cf}–${p.ca} attempts, ${p.gf}–${p.ga} goals · ${p.blk} blocks · ${p.pd} drawn / ${p.pt} taken${p.fow+p.fol?` · ${p.fow}–${p.fol} faceoffs`:''} · ${p.toi} min<br>`+GSCAT.map((c,i)=>`${c[0]} ${p.parts[i]>0?'+':''}${p.parts[i].toFixed(2)}`).join(' · ')
+      :`${p.sv} saves · ${p.ga} goals against · ${p.toi} min`;
+    return `<div class="gsr" onclick="if(!event.target.closest('.nm'))this.classList.toggle('open')"><div class="nm" data-pl="${esc(p.n)}" data-team="${p.team}">${esc(short(p.n))}</div><div class="val ${p.gs<0?'neg':''}">${p.gs>0?'+':''}${p.gs.toFixed(2)}</div><div class="gstrack"><span class="z" style="left:${z}%"></span>${bars}</div><div class="gsdet">${det}</div></div>`};
+  const grp=(lab,f)=>{const a=ps.filter(f);return a.length?`<div class="gsgrp">${lab}</div>`+a.map(row).join(''):''};
+  const live=!['OFF','FINAL'].includes(G.state);
+  return `<h3 class="sch">GAME SCORE${live?' · LIVE':''}<span class="seg"><button class="${team===ME?'on':''}" onclick="event.stopPropagation();gsTeam('${gid}','${ME}')">${ME}</button><button class="${team===opp?'on':''}" onclick="event.stopPropagation();gsTeam('${gid}','${opp}')">${opp}</button></span></h3>
+    <div class="gsleg">${GSCAT.map(c=>`<span><i style="background:var(${c[1]})"></i>${c[0]}</span>`).join('')}<span><i style="background:var(--gsg)"></i>Goalie</span></div>
+    ${grp('FORWARDS',p=>['C','L','R'].includes(p.pos))}${grp('DEFENSE',p=>p.pos==='D')}${grp('GOALIES',p=>p.pos==='G')}
+    <div class="gsnote">Tap a bar for the breakdown, or a name for the player card. Game Score uses Dom Luszczyszyn's published formula on NHL play-by-play and shift data${live?'; it updates during the game':''}. A typical good game is about +1.</div>`;
+}
+function gsTeam(gid,t){GSVIEW[gid]=t;const el=document.getElementById('gs-'+gid);if(el)el.innerHTML=gsInner(gid)}
+function refreshGS(){document.querySelectorAll('[id^="gs-"]').forEach(el=>{const gid=el.id.slice(3);if(GSD?.games?.[gid])el.innerHTML=gsInner(gid)})}
 
 /* ---------- Salary cap (snapshot: nhltraderumor.com cap table, Oct 26 2026; PuckPedia for statuses) ---------- */
 const CAP={"limit": 104000000, "total": 91334584, "space": 12665416, "overage": 0, "F": [["Trevor Zegras", "LW/C", 25, 9125000, 4, "UFA"], ["Travis Konecny", "RW/LW", 29, 8750000, 7, "UFA"], ["Sean Couturier", "C", 33, 7750000, 4, "UFA"], ["Owen Tippett", "RW/LW", 27, 6200000, 6, "UFA"], ["Christian Dvorak", "C", 30, 5150000, 5, "UFA"], ["Noah Cates", "C/RW", 27, 4000000, 3, "UFA"], ["Tyson Foerster", "LW/RW", 24, 3750000, 9, "UFA", "", 7100000], ["Noel Acciari", "RW/C", 34, 2800000, 2, "UFA"], ["Michael Bunting", "LW/RW", 31, 1200000, 1, "UFA"], ["Nikita Grebenkin", "LW/RW", 23, 1100000, 2, "RFA"], ["Cole Knuble", "RW/LW", 22, 980000, 2, "RFA"], ["Porter Martone", "LW/RW", 20, 977917, 2, "RFA"], ["Matvei Michkov", "RW", 21, 950000, 1, "RFA"], ["Denver Barkey", "LW/C", 21, 925833, 2, "RFA"]], "D": [["Jamie Drysdale", "RD", 24, 6500000, 4, "UFA"], ["Travis Sanheim", "LD", 30, 6250000, 5, "UFA"], ["Cam York", "LD", 25, 5150000, 4, "UFA"], ["Rasmus Ristolainen", "RD", 32, 5100000, 1, "UFA"], ["Nick Seeler", "LD/RD", 33, 2700000, 2, "UFA"], ["David Jiricek", "RD", 22, 1500000, 2, "RFA"], ["Simon Benoit", "RD/LD", 28, 1350000, 1, "UFA"], ["Oliver Bonk", "RD", 21, 909167, 2, "RFA"]], "G": [["Joseph Woll", "G", 28, 3666667, 2, "UFA"], ["Dan Vladar", "G", 29, 3350000, 6, "UFA", "", 5500000]], "asOf": "Nov 16", "foot": "Source: CapWages, Nov 16."};
@@ -1775,7 +1875,7 @@ let CLIPS=null, REEL=[], CLIPAT=0, clipsAt=0;
 const BC_ACC='6415718365001', BC_PLAYER='EXtG1xJ7H_default';
 let BC_PK=null; const CLIPSRC={};
 async function loadClips(force){
-  if(!force&&Date.now()-clipsAt<55e3)return; clipsAt=Date.now();
+  if(!force&&Date.now()-clipsAt<55e3)return; clipsAt=Date.now(); loadGS(); loadAdv();
   for(const u of [`https://raw.githubusercontent.com/${REPO}/main/data/clips.json`,'data/clips.json']){
     try{const d=await getJSON(u+'?t='+Date.now()); if(d&&d.games){const changed=JSON.stringify(d.games)!==JSON.stringify(CLIPS?.games); CLIPS=d; if(changed)render(); return}}catch(e){}
   }
@@ -1985,6 +2085,7 @@ function playerHTML(p){
     h+=`<div class="pc-sec">LAST 5 GAMES</div><table class="pc-t"><tr><th>Date</th>${g?'<th>Dec</th><th>GA</th><th>SV%</th>':'<th>G</th><th>A</th><th>PTS</th><th>TOI</th>'}</tr>`+
       p.last5.map(x=>`<tr><td>${new Date(x.d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric'})} <span class="sub">${x.h==='H'?'vs':'@'} ${x.o}</span></td>${g?`<td>${x.dec||'–'}</td><td>${x.ga??'–'}</td><td>${f3s(x.sv)}</td>`:`<td>${x.g??0}</td><td>${x.a??0}</td><td>${x.p??0}</td><td>${x.toi||'–'}</td>`}</tr>`).join('')+'</table>';
   }
+  h+=advCard(p);
   h+=`<div class="pc-sec">CAREER (NHL REGULAR SEASON)</div>`+(g
     ? `<div class="pc-stats">${box(C.gamesPlayed,'GP')}${box(C.wins,'W')}${box(C.goalsAgainstAvg!=null?(+C.goalsAgainstAvg).toFixed(2):null,'GAA')}${box(f3s(C.savePctg),'SV%')}${box(C.shutouts,'SO')}</div>`
     : `<div class="pc-stats">${box(C.gamesPlayed,'GP')}${box(C.goals,'G')}${box(C.assists,'A')}${box(C.points,'PTS')}${box(C.plusMinus!=null?(C.plusMinus>0?'+':'')+C.plusMinus:null,'+/-')}</div>`);

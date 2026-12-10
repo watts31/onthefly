@@ -67,6 +67,7 @@ out.players = ppl.map((p) => {
     bats: p.batSide?.code, throws: p.pitchHand?.code, born: p.birthDate, h: p.height, w: p.weight,
     place: [p.birthCity, p.birthStateProvince, p.birthCountry].filter(Boolean).join(', '), draft: p.draftYear || null, debut: p.mlbDebutDate || null,
     s: trim(seasonS, isP), c: trim(careerS, isP),
+    ...(pos === 'TWP' ? { hs: trim(grab(p, 'hitting', 'season')?.splits?.[0]?.stat || {}, false), hc: trim(grab(p, 'hitting', 'career')?.splits?.[0]?.stat || {}, false) } : {}),
     past: yby.slice(-5).reverse().map((y) => ({ yr: y.season, t: y.team?.abbreviation || y.team?.name || '', s: trim(y.stat, isP) })) };
 });
 mkdirSync('data', { recursive: true });
