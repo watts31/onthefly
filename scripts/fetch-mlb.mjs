@@ -119,6 +119,44 @@ await safe('all players', async () => {
   writeFileSync('data/mlb-all.json', JSON.stringify({ season, h, p: pp }));
   console.log('all players', h.length, pp.length);
 }, null);
+// advanced stats (MLB sabermetrics): our players, plus team ranks built from every MLB player
+await safe('advanced', async () => {
+  const pull = async (type, group) => ((await get(`/stats?stats=${type}&group=${group}&sportId=1&season=${season}&limit=3000&playerPool=all`)).stats?.[0]?.splits || []);
+  const [SH, SP, BH, BP] = await Promise.all([pull('sabermetrics', 'hitting'), pull('sabermetrics', 'pitching'), pull('season', 'hitting'), pull('season', 'pitching')]);
+  const k = (x) => `${x.player?.id}-${x.team?.id || 0}`;
+  const bh = Object.fromEntries(BH.map((x) => [k(x), x.stat])), bp = Object.fromEntries(BP.map((x) => [k(x), x.stat]));
+  const ip = (v) => { const [w, f] = String(v || '0').split('.'); return +w + (+f || 0) / 3; };
+  const n = (v) => (v == null || v === '' || isNaN(+v) ? null : +v);
+  const r = (v, d) => (v == null || !isFinite(v) ? null : +(+v).toFixed(d));
+  const mine = new Set(out.players.map((p) => p.id));
+  const adv = { h: {}, p: {}, ranks: [] }, T = {};
+  const t = (id) => (T[id] ??= { war: 0, bw: 0, pw: 0, pa: 0, wrc: 0, woba: 0, ipp: 0, fip: 0, xfip: 0, so: 0, bf: 0, bb: 0 });
+  for (const x of SH) {
+    const s = x.stat, b = bh[k(x)] || {}, pa = n(b.plateAppearances) || 0, tid = x.team?.id;
+    if (tid && pa) { const a = t(tid); a.war += n(s.war) || 0; a.bw += n(s.war) || 0; a.pa += pa; a.wrc += (n(s.wRcPlus) || 0) * pa; a.woba += (n(s.woba) || 0) * pa; a.bb += n(b.baseOnBalls) || 0; }
+    if (mine.has(x.player?.id) && (tid === TEAM_ID || !adv.h[x.player.id]) && pa)
+      adv.h[x.player.id] = { war: r(n(s.war), 1), wrcp: r(n(s.wRcPlus), 0), woba: r(n(s.woba), 3), iso: r((n(b.slg) || 0) - (n(b.avg) || 0), 3), bb: r((n(b.baseOnBalls) || 0) / pa * 100, 1), k: r((n(b.strikeOuts) || 0) / pa * 100, 1), babip: r(n(b.babip), 3), pa };
+  }
+  for (const x of SP) {
+    const s = x.stat, b = bp[k(x)] || {}, inn = ip(b.inningsPitched), bf = n(b.battersFaced) || 0, tid = x.team?.id;
+    if (tid && inn) { const a = t(tid); a.war += n(s.war) || 0; a.pw += n(s.war) || 0; a.ipp += inn; a.fip += (n(s.fip) || 0) * inn; a.xfip += (n(s.xfip) || 0) * inn; a.so += n(b.strikeOuts) || 0; a.bf += bf; }
+    if (mine.has(x.player?.id) && (tid === TEAM_ID || !adv.p[x.player.id]) && inn)
+      adv.p[x.player.id] = { war: r(n(s.war), 1), fip: r(n(s.fip), 2), xfip: r(n(s.xfip), 2), eram: r(n(s.eraMinus), 0), k: r((n(b.strikeOuts) || 0) / Math.max(bf, 1) * 100, 1), bb: r((n(b.baseOnBalls) || 0) / Math.max(bf, 1) * 100, 1), ip: r(inn, 1) };
+  }
+  const teams = Object.entries(T).filter(([, a]) => a.pa > 1000 && a.ipp > 300);
+  const M = [
+    ['war', 'Team WAR', (a) => a.war, 1, 1], ['bw', 'Position player WAR', (a) => a.bw, 1, 1], ['pw', 'Pitching WAR', (a) => a.pw, 1, 1],
+    ['wrcp', 'wRC+ (100 = average)', (a) => a.wrc / a.pa, 1, 0], ['woba', 'wOBA', (a) => a.woba / a.pa, 1, 'avg'],
+    ['fip', 'FIP', (a) => a.fip / a.ipp, -1, 2], ['xfip', 'xFIP', (a) => a.xfip / a.ipp, -1, 2], ['kp', 'Pitching strikeout rate', (a) => a.so / Math.max(a.bf, 1), 1, 'pct'],
+  ];
+  const me = T[TEAM_ID];
+  if (me && teams.length >= 28) for (const [key, label, f, dir, fmt] of M) {
+    const v = f(me), vals = teams.map(([, a]) => f(a));
+    adv.ranks.push({ k: key, label, v, r: 1 + vals.filter((x) => (dir > 0 ? x > v : x < v)).length, of: teams.length, avg: vals.reduce((a, b) => a + b, 0) / vals.length, fmt });
+  }
+  out.adv = adv;
+  console.log('advanced', Object.keys(adv.h).length, 'hitters', Object.keys(adv.p).length, 'pitchers', adv.ranks.length, 'ranks');
+}, null);
 // franchise history (refreshed weekly)
 await safe('history', async () => {
   let H = null; try { H = JSON.parse(readFileSync('data/mlb-history.json', 'utf8')); } catch {}
