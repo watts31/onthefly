@@ -1981,7 +1981,8 @@ async function loadSeason(){
   }
 }
 const rankCol=r=>r<=8?'var(--win)':r<=24?'var(--otl)':'var(--loss)';
-const pctS=v=>(v*100).toFixed(v>=.995||v<.005?0:1)+'%';
+// Never round up to 100% (or down to 0%) unless it's certain: 99.5% stays 99.5%, 99.97% shows as >99.9%
+const pctS=v=>v>=1?'100%':v<=0?'0%':v>=.9995?'>99.9%':v<.0005?'<0.1%':(v*100).toFixed(1)+'%';
 function renderSeason(){
   if(!SEASON)return;
   // odds
